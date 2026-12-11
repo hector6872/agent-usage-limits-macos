@@ -37,7 +37,7 @@ A native, lightweight macOS menu bar application designed to monitor your AI cod
     - Official Anthropic OAuth usage API (`https://api.anthropic.com/api/oauth/usage`) with automatic credential discovery from macOS Keychain (`Claude Code-credentials`), config files (`~/.claude/.credentials.json`), or environment variables.
     - Comprehensive multi-bucket parsing: monitors `seven_day_sonnet`, `seven_day`, `seven_day_opus`, and generic `limits` to track the most restrictive active limit.
     - Global weekly reset alignment: authoritative schedule anchored to Anthropic's global tumbling reset every **Sunday at 05:00 UTC** (07:00 AM CEST in Madrid, 01:00 AM EDT in New York).
-    - Local fallback via Claude Desktop telemetry (`plan-usage-history.json`) and non-interactive CLI probing (`claude -p "/usage" --allowedTools ""`).
+    - Local fallback via Claude Desktop telemetry (`plan-usage-history.json`) and 24-hour cached quota.
   - **Codex**: Official OAuth usage API (`https://chatgpt.com/backend-api/wham/usage`) with automatic token renewal and CLI fallback (`codex usage`).
 - **Strict Process & Active State Detection**:
   - Automatically identifies whether an AI provider or CLI is actively running in the background. Inactive agents are cleanly represented (`--%` / `Not active`) without phantom usage.
@@ -74,7 +74,7 @@ A native, lightweight macOS menu bar application designed to monitor your AI cod
 
 | Provider | Session Window | Weekly Window | Reset Calculation & Sources |
 | :--- | :--- | :--- | :--- |
-| **Claude** 🟣 | 5-hour rolling session limit | 7-day multi-model allocation (`seven_day_sonnet`, `seven_day`, `seven_day_opus`) | **1. Anthropic OAuth API** (`https://api.anthropic.com/api/oauth/usage`) with Keychain token discovery.<br>**2. Global Tumbling Weekly Schedule**: Resets every **Sunday at 05:00 UTC** (07:00 AM CEST in Spain / 01:00 AM EDT in NY).<br>**3. Local Telemetry Fallback**: Analyzes `plan-usage-history.json` and probes CLI (`claude -p "/usage"`). |
+| **Claude** 🟣 | 5-hour rolling session limit | 7-day multi-model allocation (`seven_day_sonnet`, `seven_day`, `seven_day_opus`) | **1. Anthropic OAuth API** (`https://api.anthropic.com/api/oauth/usage`) with Keychain token discovery.<br>**2. Global Tumbling Weekly Schedule**: Resets every **Sunday at 05:00 UTC** (07:00 AM CEST in Spain / 01:00 AM EDT in NY).<br>**3. Local Telemetry Fallback**: Analyzes `plan-usage-history.json` and 24-hour cached quota. |
 | **Antigravity** 🔵 | 5-hour rolling session limit (shared) | Independent weekly limits for **Gemini** (`gemini-weekly`) and **Argon** (`gemini-argon-wtu-weekly`) | **1. Local Language Server Probe**: Connect-RPC HTTPS/HTTP socket (`language_server`) with loopback SSL support and CSRF auth.<br>**2. Argon Separation**: Identifies separate Argon buckets (`gemini-argon-wtu-weekly`) with configurable menu bar display selector.<br>**3. Dynamic Promo & Bonus Detection**: Identifies early resets, marketing promotions, and bonuses (`bonus`, `promo`, `boost`), picking the maximum available quota.<br>**4. Native CLI Fallback**: Non-interactive `agy -p /usage --output-format json` query.<br>**5. Remote Cloud Code OAuth**: Fallback via `cloudcode-pa.googleapis.com` token. |
 | **Codex** 🟢 | 5-hour sliding prompt limit | Weekly allocation limit | Official ChatGPT/Codex OAuth usage endpoint (`https://chatgpt.com/backend-api/wham/usage`) with automatic token renewal and `codex usage` CLI fallback. |
 
