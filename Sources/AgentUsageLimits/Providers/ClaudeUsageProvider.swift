@@ -86,27 +86,47 @@ public final class ClaudeUsageProvider: UsageProvider, @unchecked Sendable {
         let count = Int(bytesUsed) / MemoryLayout<pid_t>.size
         guard count > 0 else { return false }
         
+        for i in 0..<count {
+            let pid = pids[i]
+            if pid <= 0 { continue }
+            if isClaudeCLIProcess(pid: pid) {
+                return true
+            }
+        }
+        return false
+    }
+    
+    private func isClaudeCLIProcess(pid: pid_t) -> Bool {
         let targetCLIProcesses: Set<String> = [
             "claude",
             "claude-code"
         ]
         
-        for i in 0..<count {
-            let pid = pids[i]
-            if pid <= 0 { continue }
-            var nameBuffer = [CChar](repeating: 0, count: 1024)
-            let nameLen = proc_name(pid, &nameBuffer, UInt32(nameBuffer.count))
-            if nameLen > 0 {
-                let procName = nameBuffer.withUnsafeBufferPointer { ptr in
-                    String(cString: ptr.baseAddress!)
-                }.lowercased()
-                for target in targetCLIProcesses {
-                    if procName == target || procName.contains(target) {
-                        return true
-                    }
-                }
+        var nameBuffer = [CChar](repeating: 0, count: 1024)
+        let nameLen = proc_name(pid, &nameBuffer, UInt32(nameBuffer.count))
+        if nameLen > 0 {
+            let procName = nameBuffer.withUnsafeBufferPointer { ptr in
+                String(cString: ptr.baseAddress!)
+            }.lowercased()
+            if targetCLIProcesses.contains(where: { procName == $0 || procName.contains($0) }) {
+                return true
             }
         }
+        
+        // Symlinked/versioned binaries (e.g. ~/.local/bin/claude -> ~/.local/share/claude/versions/2.1.345)
+        // report the version number as proc_name, so inspect the executable path as well.
+        var pathBuffer = [CChar](repeating: 0, count: 4096)
+        let pathLen = proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count))
+        if pathLen > 0 {
+            let procPath = pathBuffer.withUnsafeBufferPointer { ptr in
+                String(cString: ptr.baseAddress!)
+            }
+            let components = URL(fileURLWithPath: procPath).pathComponents.map { $0.lowercased() }
+            if components.contains(where: { targetCLIProcesses.contains($0) }) {
+                return true
+            }
+        }
+        
         return false
     }
     
@@ -543,28 +563,13 @@ public final class ClaudeUsageProvider: UsageProvider, @unchecked Sendable {
         let count = Int(bytesUsed) / MemoryLayout<pid_t>.size
         guard count > 0 else { return nil }
         
-        let targetCLIProcesses: Set<String> = [
-            "claude",
-            "claude-code"
-        ]
-        
         for i in 0..<count {
             let pid = pids[i]
             if pid <= 0 { continue }
-            var nameBuffer = [CChar](repeating: 0, count: 1024)
-            let nameLen = proc_name(pid, &nameBuffer, UInt32(nameBuffer.count))
-            if nameLen > 0 {
-                let procName = nameBuffer.withUnsafeBufferPointer { ptr in
-                    String(cString: ptr.baseAddress!)
-                }.lowercased()
-                
-                let matches = targetCLIProcesses.contains { procName == $0 || procName.contains($0) }
-                if matches {
-                    if let token = extractOAuthTokenFromProcess(pid: pid) {
-                        let oauth = ClaudeOAuthCredentials(accessToken: token, refreshToken: nil, expiresAt: nil, subscriptionType: nil)
-                        return ClaudeCredentialResult(oauth: oauth, source: .environment, fullData: [:])
-                    }
-                }
+            if isClaudeCLIProcess(pid: pid),
+               let token = extractOAuthTokenFromProcess(pid: pid) {
+                let oauth = ClaudeOAuthCredentials(accessToken: token, refreshToken: nil, expiresAt: nil, subscriptionType: nil)
+                return ClaudeCredentialResult(oauth: oauth, source: .environment, fullData: [:])
             }
         }
         return nil
